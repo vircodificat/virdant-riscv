@@ -4,6 +4,8 @@
 //! Reads from the flash window are served from a small register
 //! cache: 16 lines of one 32-bit word each, indexed by address bits
 //! [5..2] and tagged by bits [24..5] (a 64-byte footprint per set).
+//! The line array is two `memory` components: `lines` for the data
+//! words and `metas` for the per-line metadata (valid bit + tag).
 //!
 //! On a hit, the request is acknowledged combinationally in the
 //! grant cycle -- the same latency as the on-chip RAM.  On a miss,
@@ -15,13 +17,6 @@
 //! completes.
 
 import wishbone
-
-//> One cache line: a validity bit, an address tag, and one data word.
-struct type Line {
-    valid : Bit
-    tag   : Word[20]
-    data  : Word[32]
-}
 
 //> Cache controller FSM state.
 enum type State {
@@ -41,7 +36,11 @@ pub mod ICache {
     //> acknowledged on the flash's acknowledge cycle (`#Fill`).
     //> Write requests are passed through and acknowledged when the
     //> flash controller's spurious read completes.
-    server socket core of wishbone::Wishbone {
+    reverse socket core of wishbone::Wishbone
+        where it.ack dependson spi.ack
+        where it.err dependson spi.err
+        where it.dat_rd dependson spi.dat_rd
+    {
         it.ack := match state {
             with #Idle =>
                 (it.cyc && it.stb && !it.we && hit)
@@ -50,7 +49,7 @@ pub mod ICache {
         }
         it.err    := spi.err
         it.dat_rd := match state {
-            with #Idle => mux(hit, sel_line->data, 0w32)
+            with #Idle => mux(hit, sel_data, 0w32)
             with #Fill => spi.dat_rd
         }
     }
@@ -59,7 +58,14 @@ pub mod ICache {
     //>
     //> Driven only for write pass-throughs (`#Idle`) and line fills
     //> (`#Fill`); the flash never sees cache hits.
-    client socket spi of wishbone::Wishbone {
+    forward socket spi of wishbone::Wishbone
+        where it.cyc dependson core.cyc, core.stb, core.we
+        where it.stb dependson core.cyc, core.stb, core.we
+        where it.we dependson core.we
+        where it.adr dependson core.adr
+        where it.sel dependson core.sel
+        where it.dat_wr dependson core.dat_wr
+    {
         it.cyc    := spi_req
         it.stb    := spi_req
         it.we     := match state {
@@ -101,178 +107,32 @@ pub mod ICache {
     }
 
     // ─── Line array ──────────────────────────────────────────────────
-    reg line0 : Line {
+
+    //> The cached instruction word for each of the 16 lines.
+    //>
+    //> A word is only ever read after being written (a hit requires
+    //> the line's valid bit), so this memory needs no image.
+    memory lines[16] : Word[32] {
         if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 0 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
+            when fill_write {
+                it[dyn pend_index] <= spi.dat_rd
             }
         }
     }
 
-    reg line1 : Line {
+    //> Per-line metadata: bit [20] is the valid bit, bits [19..0] are
+    //> the address tag.
+    //>
+    //> The tag is padded into a full 32-bit word because a `memory`
+    //> element must be a power-of-two width; bits [31..21] are always
+    //> zero.  The zero image makes every line invalid out of reset,
+    //> matching the per-line `valid = false` reset this cache had
+    //> before its lines were `reg`s.
+    @image("images/icache_meta_zero.bin")
+    memory metas[16] : Word[32] {
         if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 1 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line2 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 2 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line3 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 3 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line4 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 4 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line5 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 5 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line6 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 6 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line7 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 7 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line8 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 8 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line9 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 9 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line10 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 10 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line11 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 11 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line12 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 12 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line13 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 13 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line14 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 14 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
-            }
-        }
-    }
-
-    reg line15 : Line {
-        if {
-            when reset {
-                it <= ${ valid = false, tag = 0w20, data = 0w32 }
-            }
-            when fill_write && pend_index == 15 {
-                it <= ${ valid = true, tag = pend_tag, data = spi.dat_rd }
+            when fill_write {
+                it[dyn pend_index] <= word(true, 0w11, pend_tag)
             }
         }
     }
@@ -287,31 +147,18 @@ pub mod ICache {
         it := core.adr[25..5]
     }
 
-    //> The line selected by the current core address.
-    wire sel_line : Line {
-        it := match index {
-            with 0  => line0
-            with 1  => line1
-            with 2  => line2
-            with 3  => line3
-            with 4  => line4
-            with 5  => line5
-            with 6  => line6
-            with 7  => line7
-            with 8  => line8
-            with 9  => line9
-            with 10 => line10
-            with 11 => line11
-            with 12 => line12
-            with 13 => line13
-            with 14 => line14
-            with 15 => line15
-        }
+    //> Data word of the line selected by the current core address.
+    wire sel_data : Word[32] {
+        it := lines[dyn index]
+    }
+    //> Metadata word of the line selected by the current core address.
+    wire sel_meta : Word[32] {
+        it := metas[dyn index]
     }
 
     //> Whether the selected line holds the requested word.
     wire hit : Bit {
-        it := sel_line->valid && sel_line->tag == req_tag
+        it := sel_meta[20] && sel_meta[20..0] == req_tag
     }
 
     //> A pending read request that missed the cache.

@@ -8,13 +8,13 @@ import wishbone
 
 //> Wishbone-attached memory.
 //>
-//> Wraps the external `Mem` primitive behind a Wishbone client socket.
+//> Wraps the external `Mem` primitive behind a Wishbone forward socket.
 //> Converts Wishbone transactions into `Mem` read/write operations.
 pub mod WbMem {
     //> Global clock.
     incoming clock : Clock
-    //> Wishbone server socket accepting transactions from a master.
-    server socket wb of wishbone::Wishbone {
+    //> Wishbone reverse socket accepting transactions from a master.
+    reverse socket wb of wishbone::Wishbone {
         // Acknowledge every strobe immediately (single-cycle memory).
         it.ack := it.stb
         // No error responses.

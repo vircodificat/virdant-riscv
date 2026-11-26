@@ -23,25 +23,25 @@ enum type State {
 //> clk (serial clock), do (master-out, slave-in), di (master-in, slave-out).
 socket Spi {
     //> Chip-select (active-low).
-    cosi cs : Bit
+    outgoing cs : Bit
     //> Serial clock.
-    cosi clk : Bit
+    outgoing clk : Bit
     //> Master data output (MOSI).
-    cosi do : Bit
+    outgoing do : Bit
     //> Slave data input (MISO).
-    soci di : Bit
+    incoming di : Bit
 }
 
 pub mod WbSpiFlash {
     incoming clock : Clock
     incoming reset : Reset
 
-    server socket wb of wishbone::Wishbone {
+    reverse socket wb of wishbone::Wishbone {
         unused it.sel
         unused it.dat_wr
     }
 
-    client socket spi of Spi
+    forward socket spi of Spi
 
     mod spi_flash of SpiFlash {
         it.spi :=: spi
@@ -70,7 +70,10 @@ mod SpiFlash {
     incoming clock : Clock
     incoming reset : Reset
 
-    client socket spi of Spi {
+    forward socket spi of Spi
+        where it.do dependson reset
+        where it.cs dependson reset
+    {
         it.do := if {
             when reset || state == #Idle || state == #Done => true
             when state == #Send => buffer[31]

@@ -24,8 +24,8 @@ pub mod Cpu {
         it.stage := stage
     }
 
-    //> Wishbone bus client socket for instruction fetch and data access.
-    client socket mem of wishbone::Wishbone {
+    //> Wishbone bus forward socket for instruction fetch and data access.
+    forward socket mem of wishbone::Wishbone {
         unused it.err
 
         it.adr    := match stage {

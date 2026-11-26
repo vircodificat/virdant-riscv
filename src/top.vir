@@ -23,9 +23,9 @@ import wishbone
 
 //> SoC: CPU + ICache + RAM + UART + SPI flash behind a Wishbone mux.
 //>
-//> Bridges the children's socket channels to plain ports: the cosi
+//> Bridges the children's socket channels to plain ports: the outgoing
 //> channels (driven by the children) are forwarded to the outgoing pins,
-//> and the soci channels are driven from the incoming pins.
+//> and the incoming channels are driven from the incoming pins.
 mod Soc {
     incoming clock : Clock {
         cpu.clock := it
@@ -72,7 +72,7 @@ mod Soc {
         }
     }
 
-    // Drive the children's soci (slave-to-master) channels from the
+    // Drive the children's incoming (slave-to-master) channels from the
     // incoming platform pins.
     uart_dev.uart.rx := rx
     spi_flash.spi.di := spi_miso
@@ -287,7 +287,7 @@ pub mod ErrorReport {
     //>
     //> THR (0x4000_0000) for writes, LSR (0x4000_0004) for the
     //> transmitter-ready polls.
-    client socket wb of wishbone::Wishbone {
+    forward socket wb of wishbone::Wishbone {
         unused it.err
 
         it.cyc    := state != #Idle

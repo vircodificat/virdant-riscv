@@ -31,15 +31,15 @@
 import wishbone
 
 socket Uart {
-    cosi tx : Bit
-    soci rx : Bit
+    outgoing tx : Bit
+    incoming rx : Bit
 }
 
 pub mod WbUart {
     incoming clock : Clock
     incoming reset : Reset
 
-    server socket wb of wishbone::Wishbone {
+    reverse socket wb of wishbone::Wishbone {
         it.err := it.cyc && it.stb && (!sel_valid || it.sel != 0b0001)
         it.ack := it.cyc && it.stb && sel_valid
 
@@ -53,7 +53,7 @@ pub mod WbUart {
         }
     }
 
-    client socket uart of Uart
+    forward socket uart of Uart
 
     mod sender of UartSender {
         it.clock := clock

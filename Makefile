@@ -142,14 +142,6 @@ test_wbuart: tb/wbuart_tb.sv build
 
 # ── virt (Verilator) flow ──────────────────────────────────────────────
 
-# The XIP flash bootloader: copies the test image from flash (offset
-# 0x1000) to RAM at 0x80000000 and jumps to it.  See boot/boot.s.
-build/boot.bin: boot/boot.s boot/link.ld
-	mkdir -p build
-	riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -nostdlib -static \
-		-T boot/link.ld -o build/boot.elf boot/boot.s
-	riscv64-unknown-elf-objcopy -O binary build/boot.elf build/boot.bin
-
 synth: $(VIR_SOURCES)
 	$(VIR) build
 	yosys -p "synth_ice40 -top Top -json build/top.json" build/*.sv 2>&1 | tee build/yosys.log

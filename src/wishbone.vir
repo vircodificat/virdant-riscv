@@ -4,34 +4,34 @@
 //> All signals are from the master's perspective.
 pub socket Wishbone {
     //> Cycle start: the master asserts this for the duration of a bus transaction.
-    cosi cyc : Bit
+    outgoing cyc : Bit
     //> Strobe: the master asserts this during the data phase.
-    cosi stb : Bit
+    outgoing stb : Bit
     //> Write enable: high for write, low for read.
-    cosi we : Bit
+    outgoing we : Bit
     //> Address (32-bit byte address).
-    cosi adr : Word[32]
+    outgoing adr : Word[32]
     //> Write data.
-    cosi dat_wr : Word[32]
+    outgoing dat_wr : Word[32]
     //> Byte-select mask (one hot per byte lane).
-    cosi sel : Word[4]
+    outgoing sel : Word[4]
 
     //> Acknowledge: the slave asserts this when the transfer is complete.
     //>
     //> May depend on any master signal: different slaves qualify ack with
     //> different combinations of cyc/stb/we/adr (e.g. a memory acks on stb
     //> alone, a FSM slave on adr as it matches the request).
-    soci ack : Bit dependson cyc, stb, we, adr
+    incoming ack : Bit dependson cyc, stb, we, adr
     //> Error: the slave asserts this on an error.
     //>
     //> Decoding errors are qualified by the request signals, including sel
     //> (a slave may flag unsupported byte lanes).
-    soci err : Bit dependson cyc, stb, we, adr, sel
+    incoming err : Bit dependson cyc, stb, we, adr, sel
     //> Read data.
     //>
     //> Read data is a function of the address and whether a read is being
     //> requested at all (cyc/stb/we).
-    soci dat_rd : Word[32] dependson cyc, stb, we, adr
+    incoming dat_rd : Word[32] dependson cyc, stb, we, adr
 }
 
 //> Arbiter state: which master is being served by an arbiter.
@@ -60,16 +60,38 @@ union type SelState {
 }
 
 pub mod WbMux13 {
-    client socket server_0 of Wishbone
-    client socket server_1 of Wishbone
-    client socket server_2 of Wishbone
+    forward socket server_0 of Wishbone
+        where it.cyc dependson client_0.cyc, client_0.adr
+        where it.stb dependson client_0.stb, client_0.adr
+        where it.we dependson client_0.we, client_0.adr
+        where it.adr dependson client_0.adr
+        where it.sel dependson client_0.sel
+        where it.dat_wr dependson client_0.dat_wr
+    forward socket server_1 of Wishbone
+        where it.cyc dependson client_0.cyc, client_0.adr
+        where it.stb dependson client_0.stb, client_0.adr
+        where it.we dependson client_0.we, client_0.adr
+        where it.adr dependson client_0.adr
+        where it.sel dependson client_0.sel
+        where it.dat_wr dependson client_0.dat_wr
+    forward socket server_2 of Wishbone
+        where it.cyc dependson client_0.cyc, client_0.adr
+        where it.stb dependson client_0.stb, client_0.adr
+        where it.we dependson client_0.we, client_0.adr
+        where it.adr dependson client_0.adr
+        where it.sel dependson client_0.sel
+        where it.dat_wr dependson client_0.dat_wr
 
     //> Server socket for the upstream master.
     //>
     //> Routes strobe/cycle to the selected slave, broadcasts the
     //> remaining master signals, muxes the response, and generates
     //> an error on decode_err.
-    server socket client_0 of Wishbone {
+    reverse socket client_0 of Wishbone
+        where it.ack dependson server_0.ack, server_1.ack, server_2.ack
+        where it.err dependson server_0.err, server_1.err, server_2.err
+        where it.dat_rd dependson server_0.dat_rd, server_1.dat_rd, server_2.dat_rd
+    {
         server_0.cyc := it.cyc && serving == @Server0()
         server_1.cyc := it.cyc && serving == @Server1()
         server_2.cyc := it.cyc && serving == @Server2()
@@ -365,7 +387,14 @@ pub mod WbCrossbar23 {
     // Each server sees the signals of whichever client was granted to
     // it, gated by that client's live request (serve_N); ungranted
     // servers are idle.
-    client socket server_0 of Wishbone {
+    forward socket server_0 of Wishbone
+        where it.cyc dependson client_0.cyc, client_0.stb, client_0.adr, client_1.cyc, client_1.stb, client_1.adr
+        where it.stb dependson client_0.cyc, client_0.stb, client_0.adr, client_1.cyc, client_1.stb, client_1.adr
+        where it.we dependson client_0.we, client_1.we
+        where it.adr dependson client_0.adr, client_1.adr
+        where it.sel dependson client_0.sel, client_1.sel
+        where it.dat_wr dependson client_0.dat_wr, client_1.dat_wr
+    {
         it.cyc    := serve_0
         it.stb    := serve_0
         it.we     := match serving_0 {
@@ -390,7 +419,14 @@ pub mod WbCrossbar23 {
         }
     }
 
-    client socket server_1 of Wishbone {
+    forward socket server_1 of Wishbone
+        where it.cyc dependson client_0.cyc, client_0.stb, client_0.adr, client_1.cyc, client_1.stb, client_1.adr
+        where it.stb dependson client_0.cyc, client_0.stb, client_0.adr, client_1.cyc, client_1.stb, client_1.adr
+        where it.we dependson client_0.we, client_1.we
+        where it.adr dependson client_0.adr, client_1.adr
+        where it.sel dependson client_0.sel, client_1.sel
+        where it.dat_wr dependson client_0.dat_wr, client_1.dat_wr
+    {
         it.cyc    := serve_1
         it.stb    := serve_1
         it.we     := match serving_1 {
@@ -415,7 +451,14 @@ pub mod WbCrossbar23 {
         }
     }
 
-    client socket server_2 of Wishbone {
+    forward socket server_2 of Wishbone
+        where it.cyc dependson client_0.cyc, client_0.stb, client_0.adr, client_1.cyc, client_1.stb, client_1.adr
+        where it.stb dependson client_0.cyc, client_0.stb, client_0.adr, client_1.cyc, client_1.stb, client_1.adr
+        where it.we dependson client_0.we, client_1.we
+        where it.adr dependson client_0.adr, client_1.adr
+        where it.sel dependson client_0.sel, client_1.sel
+        where it.dat_wr dependson client_0.dat_wr, client_1.dat_wr
+    {
         it.cyc    := serve_2
         it.stb    := serve_2
         it.we     := match serving_2 {
@@ -444,7 +487,11 @@ pub mod WbCrossbar23 {
     // Each client sees ack/err/read-data only from the server that
     // granted it.  Read data defaults to zero when nothing is granted;
     // the master only samples it alongside ack.
-    server socket client_0 of Wishbone {
+    reverse socket client_0 of Wishbone
+        where it.ack dependson server_0.ack, server_1.ack, server_2.ack
+        where it.err dependson server_0.err, server_1.err, server_2.err
+        where it.dat_rd dependson server_0.dat_rd, server_1.dat_rd, server_2.dat_rd
+    {
         it.ack    := (grant_0_0 && server_0.ack)
         || (grant_0_1 && server_1.ack)
         || (grant_0_2 && server_2.ack)
@@ -459,7 +506,11 @@ pub mod WbCrossbar23 {
         }
     }
 
-    server socket client_1 of Wishbone {
+    reverse socket client_1 of Wishbone
+        where it.ack dependson server_0.ack, server_1.ack, server_2.ack
+        where it.err dependson server_0.err, server_1.err, server_2.err
+        where it.dat_rd dependson server_0.dat_rd, server_1.dat_rd, server_2.dat_rd
+    {
         it.ack    := (grant_1_0 && server_0.ack)
         || (grant_1_1 && server_1.ack)
         || (grant_1_2 && server_2.ack)
